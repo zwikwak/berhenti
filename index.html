@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Berhenti</title>
+<style>
+  :root{--bg:#f4f6f8;--card:#fff;--text:#1b2430;--muted:#6b7684;--green:#0f766e;--red:#dc2626;--line:#e5e9ee;--ok-bg:#d9f2ea;--fail-bg:#fde2e2;--none-bg:#eef1f4}
+  @media (prefers-color-scheme:dark){:root{--bg:#10151b;--card:#1a212a;--text:#e8edf2;--muted:#8d99a6;--green:#2dd4bf;--red:#f87171;--line:#2a333e;--ok-bg:#16382f;--fail-bg:#4a2020;--none-bg:#222b36}}
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--text);padding:12px 12px 100px;max-width:520px;margin-inline:auto}
+  @media (min-width:900px){body{max-width:720px;padding-top:24px}}
+  .card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+  h1{font-size:18px;margin:4px 0 12px}
+  h2{font-size:14px;margin:0 0 10px;color:var(--muted);font-weight:600}
+  label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+  input,select{width:100%;padding:12px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text)}
+  .check{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px;color:var(--text)}
+  .check input{width:auto}
+  .save{width:100%;margin-top:14px;padding:14px;font-size:16px;font-weight:600;border:0;border-radius:10px;background:var(--green);color:#fff;cursor:pointer}
+  .save:disabled{opacity:.6}
+  .tools{display:flex;gap:8px}
+  .tools button{flex:1;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font-size:14px;cursor:pointer}
+  .tools button.primer{background:var(--green);color:#fff;border-color:var(--green)}
+  .tools button.bahaya{background:var(--red);color:#fff;border-color:var(--red)}
+  .sum{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .sum div{background:var(--bg);border-radius:10px;padding:10px}
+  .sum small{color:var(--muted);font-size:12px}
+  .sum b{display:block;font-size:20px;margin-top:2px}
+  .sum .lebar{grid-column:1/-1}
+  .merah{color:var(--red)!important}.hijau{color:var(--green)!important}
+  .row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);gap:8px}
+  .row:last-child{border:0}
+  .row .l{min-width:0;flex:1}
+  .row .n{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .row small{color:var(--muted);display:block}
+  .row .r{text-align:right;white-space:nowrap}
+  .del{border:0;background:none;color:var(--muted);font-size:18px;padding:6px;cursor:pointer}
+  .kosong{color:var(--muted);font-size:14px;text-align:center;padding:12px}
+  .status{font-size:13px;color:var(--muted);margin-top:10px;min-height:18px}
+  .hint{font-size:13px;color:var(--muted);margin:6px 0 0;line-height:1.5}
+  .btn-utama{width:100%;margin-top:10px;padding:13px;font-size:15px;font-weight:600;border:0;border-radius:10px;background:var(--green);color:#fff;cursor:pointer}
+  .btn-kecil{padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font-size:14px;cursor:pointer;width:100%;margin-top:8px}
+
+  /* Navigasi bawah */
+  .nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:5;max-width:720px;margin:0 auto}
+  .nav button{background:none;border:0;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;padding:6px 0;border-radius:10px;cursor:pointer}
+  .nav button span{font-size:19px}
+  .nav button.aktif{color:var(--text);background:var(--bg);font-weight:600}
+  .pg{display:none}.pg.aktif{display:block}
+
+  /* Grafik & kalender */
+  .kal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+  .kal .hd{text-align:center;font-size:11px;color:var(--muted);font-weight:600;padding:2px 0}
+  .kal .c{aspect-ratio:1/1;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;background:var(--none-bg);color:var(--muted)}
+  .kal .c.ok{background:var(--ok-bg);color:var(--green)}
+  .kal .c.gagal{background:var(--fail-bg);color:var(--red)}
+  .kal .c.hari{outline:2px solid var(--text)}
+  .legenda{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted);margin-top:10px}
+  .titik{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle}
+  .nav-bulan{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .nav-bulan button{width:38px;height:36px;border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:10px;font-size:16px;cursor:pointer}
+  .nav-bulan span{font-size:14px;font-weight:600}
+  svg{display:block;width:100%;height:auto}
+
+  /* Tabel laporan */
+  .tabel-wrap{overflow-x:auto}
+  table.laporan{width:100%;border-collapse:collapse;font-size:13px}
+  table.laporan th,table.laporan td{border-bottom:1px solid var(--line);padding:7px 4px;text-align:left;vertical-align:top}
+  table.laporan th{color:var(--muted);font-weight:600}
+  .catatan div{white-space:nowrap}
+  .lencana{padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+  .lencana.ok{background:var(--ok-bg);color:var(--green)}
+  .lencana.gagal{background:var(--fail-bg);color:var(--red)}
+  .lencana.belum{background:var(--none-bg);color:var(--muted)}
+  @media (max-width:600px){table.laporan{font-size:12px}table.laporan th,table.laporan td{padding:6px 3px}.catatan div{white-space:normal}}
+
+  /* Layar kata sandi */
+  #kunci{display:none;position:fixed;inset:0;background:var(--bg);z-index:10;align-items:center;justify-content:center;padding:24px}
+  body.terkunci>*:not(#kunci){display:none!important}
+  body.terkunci #kunci{display:flex}
+  #kunci .kotak{width:100%;max-width:320px;text-align:center}
+  #kunci .ikon{font-size:44px;margin-bottom:6px}
+  #kunci input{text-align:center;font-size:18px;margin-top:14px}
+  #kunci .salah{color:var(--red);font-size:14px;min-height:20px;margin-top:10px}
+
+  /* Dialog, notifikasi, loading */
+  .dlg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9;align-items:center;justify-content:center;padding:20px}
+  .dlg.buka{display:flex}
+  .dlgkotak{background:var(--card);border-radius:14px;padding:16px;width:100%;max-width:360px}
+  .dlgkotak p{font-size:14px;color:var(--muted);line-height:1.5}
+  #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:88px;background:var(--text);color:var(--bg);padding:11px 16px;border-radius:12px;font-size:14px;z-index:20;max-width:calc(100% - 32px);box-shadow:0 8px 24px rgba(0,0,0,.2)}
+  #toast.salah{background:var(--red);color:#fff}
+  #loading{display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:15;align-items:center;justify-content:center}
+  #loading.buka{display:flex}
+  #loading div{background:var(--card);color:var(--text);padding:18px 22px;border-radius:14px;font-size:14px}
+</style>
+</head>
+<body>
+
+<script>
+// Dijalankan paling awal supaya isi aplikasi tidak sempat terlihat sebelum kata sandi dimasukkan.
+try{if(!localStorage.getItem('berhenti_token_v1'))document.body.classList.add('terkunci')}
+catch(e){document.body.classList.add('terkunci')}
+</script>
+
+<div id="kunci">
+  <div class="kotak">
+    <div class="ikon">🔒</div>
+    <h1>Berhenti</h1>
+    <div id="wUrl" hidden>
+      <input id="urlSkrip" type="url" placeholder="Alamat Web App (https://script.google.com/...)" autocomplete="off" style="font-size:14px">
+      <div class="status" style="margin-top:6px">Tempel alamat Web App dari Apps Script sekali saja. Alamat disimpan di perangkat ini.</div>
+    </div>
+    <input id="sandi" type="password" autocomplete="current-password" placeholder="Kata sandi">
+    <button class="save" id="sandiBuka">Masuk</button>
+    <div class="salah" id="sandiPesan"></div>
+    <div class="status">Cukup sekali di setiap perangkat. Setelah itu langsung terbuka.</div>
+  </div>
+</div>
+
+<h1>🎯 Berhenti</h1>
+
+<!-- ============ DASHBOARD ============ -->
+<section class="pg aktif" id="pg-dashboard">
+  <div class="card">
+    <h2>Ringkasan</h2>
+    <div class="sum">
+      <div><small>Streak saat ini</small><b id="sKini">0</b></div>
+      <div><small>Streak terbaik</small><b id="sTerbaik">0</b></div>
+      <div><small>Total hari berhasil</small><b class="hijau" id="sBerhasil">0</b></div>
+      <div><small>Total hari gagal</small><b class="merah" id="sGagal">0</b></div>
+      <div><small>Total seluruh kegagalan</small><b class="merah" id="sKegagalan">0</b></div>
+      <div><small>Persentase keberhasilan</small><b id="sPersen">0%</b></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Grafik perkembangan</h2>
+    <div class="nav-bulan">
+      <button id="grafikPrev" aria-label="Tahun sebelumnya">‹</button>
+      <span id="grafikTahun"></span>
+      <button id="grafikNext" aria-label="Tahun berikutnya">›</button>
+    </div>
+    <div id="grafik"></div>
+    <div class="legenda"><span><i class="titik" style="background:var(--green)"></i>Hari berhasil</span><span><i class="titik" style="background:var(--red)"></i>Hari gagal</span></div>
+  </div>
+
+  <div class="card">
+    <h2>Kalender aktivitas</h2>
+    <div class="nav-bulan">
+      <button id="kalPrev" aria-label="Bulan sebelumnya">‹</button>
+      <span id="kalJudul"></span>
+      <button id="kalNext" aria-label="Bulan berikutnya">›</button>
+    </div>
+    <div class="kal" id="kalender"></div>
+    <div class="legenda">
+      <span><i class="titik" style="background:var(--green)"></i>Berhasil</span>
+      <span><i class="titik" style="background:var(--red)"></i>Gagal</span>
+      <span><i class="titik" style="background:var(--none-bg);border:1px solid var(--muted)"></i>Belum final</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============ INPUT ============ -->
+<section class="pg" id="pg-input">
+  <div class="card">
+    <h2>Catat kegagalan</h2>
+    <p class="hint">Isi hanya saat Anda gagal. Hari yang tidak ada catatan otomatis berhasil setelah hari itu selesai.</p>
+    <label for="tgl">Tanggal</label>
+    <input type="date" id="tgl">
+    <p class="hint" id="infoTgl"></p>
+    <div id="wJam">
+      <label for="jam">Jam kegagalan</label>
+      <input type="time" id="jam">
+    </div>
+    <label class="check"><input type="checkbox" id="lupa"> Saya lupa jamnya (isi keterangan saja)</label>
+    <div id="wKet" hidden>
+      <label for="ket">Keterangan</label>
+      <input id="ket" maxlength="100" placeholder="mis. Mendekati jam 1" autocomplete="off">
+    </div>
+    <button class="save" id="simpan">SIMPAN</button>
+  </div>
+</section>
+
+<!-- ============ HISTORY ============ -->
+<section class="pg" id="pg-history">
+  <div class="card">
+    <h2>History</h2>
+    <p class="hint">Setiap input tersimpan terpisah di sini, lengkap dengan waktu saat dikirim.</p>
+    <div id="riwayat"></div>
+  </div>
+</section>
+
+<!-- ============ STATISTIK ============ -->
+<section class="pg" id="pg-statistik">
+  <div class="card">
+    <h2>Bulan</h2>
+    <div class="sum" style="grid-template-columns:1fr 1fr">
+      <div style="padding:0;background:none"><label for="pilihTahun" style="margin-top:0">Tahun</label><select id="pilihTahun"></select></div>
+      <div style="padding:0;background:none"><label for="pilihBulan" style="margin-top:0">Bulan</label><select id="pilihBulan"></select></div>
+    </div>
+    <div class="sum" style="margin-top:12px">
+      <div><small>total gagal dalam 1 bulan</small><b class="merah" id="bulanKegagalan">0</b></div>
+      <div><small>berapa kali berhasil dalam 1 bulan</small><b class="hijau" id="bulanBerhasil">0</b></div>
+    </div>
+    <button class="btn-utama" id="unduhPdf">Unduh PDF bulan ini</button>
+    <p class="hint">PDF langsung terunduh ke HP atau komputer Anda.</p>
+  </div>
+  <div class="card">
+    <div class="tabel-wrap" id="tabelBulan"></div>
+  </div>
+</section>
+
+<!-- ============ PENGATURAN ============ -->
+<section class="pg" id="pg-pengaturan">
+  <div class="card">
+    <h2>Koneksi</h2>
+    <p class="hint">Data tersimpan di Google Sheet Anda. Tekan sinkron untuk mengambil data terbaru.</p>
+    <button class="btn-kecil" id="tesKoneksi">Tes koneksi</button>
+    <button class="btn-kecil" id="sinkronManual">Sinkronkan sekarang</button>
+    <div class="status" id="setStatus"></div>
+  </div>
+  <div class="card">
+    <h2>Perangkat</h2>
+    <button class="btn-kecil" id="keluar">Keluar dari perangkat ini</button>
+    <p class="hint">Setelah keluar, kata sandi harus dimasukkan lagi. Data tetap aman di Google Sheet.</p>
+  </div>
+  <div class="card">
+    <h2>Pasang di layar utama</h2>
+    <p class="hint"><b>Android (Chrome):</b> tekan ⋮ lalu pilih <b>Tambahkan ke layar utama</b>.</p>
+    <p class="hint"><b>Komputer (Chrome/Edge):</b> klik ikon ⊕ di kanan kolom alamat.</p>
+  </div>
+</section>
+
+<!-- Navigasi bawah -->
+<nav class="nav">
+  <button data-tab="dashboard" class="aktif"><span>📊</span>Dashboard</button>
+  <button data-tab="input"><span>➕</span>Input</button>
+  <button data-tab="history"><span>🕘</span>History</button>
+  <button data-tab="statistik"><span>📈</span>Statistik</button>
+  <button data-tab="pengaturan"><span>⚙️</span>Pengaturan</button>
+</nav>
+
+<!-- Dialog konfirmasi -->
+<div class="dlg" id="dlg">
+  <div class="dlgkotak">
+    <h2 id="dlgJudul" style="color:var(--text);font-size:16px"></h2>
+    <p id="dlgIsi"></p>
+    <div class="tools" style="margin-top:14px">
+      <button id="dlgBatal">Batal</button>
+      <button id="dlgOk" class="primer">Ya</button>
+    </div>
+  </div>
+</div>
+
+<div id="loading"><div id="loadingTeks">Memuat...</div></div>
+<div id="toast" hidden></div>
+
+<script>
+// ===================================================================
+// KONFIGURASI: ganti tulisan di bawah dengan URL Web App Apps Script Anda
+// (lihat TUTORIAL.md). Tanda kutip tetap dipertahankan.
+// ===================================================================
+const KEY_URL='berhenti_url_v1';
+const URL_BAWAAN='';   // opsional: isi jika ingin alamat tertanam di kode
+
+const KEY_TOKEN='berhenti_token_v1';
+const KEY_CACHE='berhenti_cache_v1';
+const ZONA='Asia/Jakarta';
+const NAMA_BULAN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const NAMA_HARI=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+
+let token='';
+let data={today:'',days:[]};
+let riwayat=[];
+let busy=false;
+let tabAktif='dashboard';
+let kalBulan=null, grafikTahun=null, statBulan=null;
+let dlgSelesai=null;
+let toastT=null;
+
+// ---------- Pembantu umum ----------
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ascii=s=>String(s).replace(/[^\x00-\x7F]/g,'');
+
+function hariIni(){
+  const p=new Intl.DateTimeFormat('en-CA',{timeZone:ZONA,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+  const g=t=>p.find(x=>x.type===t).value;
+  return g('year')+'-'+g('month')+'-'+g('day');
+}
+function jamSekarang(){
+  const p=new Intl.DateTimeFormat('en-GB',{timeZone:ZONA,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+  const g=t=>p.find(x=>x.type===t).value;
+  return g('hour')+':'+g('minute');
+}
+function fmtPanjang(key){
+  const [y,m,d]=key.split('-').map(Number);
+  return NAMA_HARI[new Date(Date.UTC(y,m-1,d)).getUTCDay()]+', '+d+' '+NAMA_BULAN[m-1]+' '+y;
+}
+function fmtStempel(ts){
+  const [tg,jm]=String(ts||'').split(' ');
+  if(!tg)return '';
+  const [y,m,d]=tg.split('-').map(Number);
+  return d+' '+NAMA_BULAN[m-1]+' '+y+(jm?', pukul '+jm.slice(0,5):'');
+}
+function namaBulan(ym){const [y,m]=ym.split('-').map(Number);return NAMA_BULAN[m-1]+' '+y}
+function jumlahHari(ym){const [y,m]=ym.split('-').map(Number);return new Date(Date.UTC(y,m,0)).getUTCDate()}
+function jumlahGagal(h){return typeof h.total==='number'?h.total:(h.notes||[]).length}
+function setTxt(id,v){$(id).textContent=v}
+
+// ---------- Statistik (dihitung dari data Google Sheet) ----------
+function hitungStatistik(days,today){
+  const final=days.filter(d=>(d.status==='berhasil'||d.status==='gagal')&&d.date<=today);
+  const berhasil=final.filter(d=>d.status==='berhasil').length;
+  const gagal=final.filter(d=>d.status==='gagal').length;
+  const kegagalan=final.reduce((s,d)=>s+(d.status==='gagal'?jumlahGagal(d):0),0);
+  let terbaik=0;
+  final.forEach(d=>{if(d.status==='berhasil'&&d.streak>terbaik)terbaik=d.streak});
+  const akhir=final.length?final[final.length-1]:null;
+  const kini=akhir&&akhir.status==='berhasil'?(akhir.streak||0):0;
+  const persen=berhasil+gagal?Math.round(berhasil/(berhasil+gagal)*1000)/10:0;
+  return {kini,terbaik,berhasil,gagal,kegagalan,persen};
+}
+function ringkasBulan(days,ym){
+  const daftar=days.filter(d=>d.date.slice(0,7)===ym);
+  return {
+    berhasil:daftar.filter(d=>d.status==='berhasil').length,
+    gagal:daftar.filter(d=>d.status==='gagal').length,
+    kegagalan:daftar.reduce((s,d)=>s+(d.status==='gagal'?jumlahGagal(d):0),0)
+  };
+}
+// Baris untuk setiap tanggal dalam satu bulan (dipakai tabel layar dan PDF)
+function barisBulan(ym){
+  const map={};
+  data.days.forEach(d=>{map[d.date]=d});
+  const out=[];
+  for(let d=1;d<=jumlahHari(ym);d++){
+    const k=ym+'-'+pad(d);
+    const x=map[k];
+    out.push({
+      tgl:fmtPanjang(k),
+      status:x&&x.status==='berhasil'?'berhasil':x&&x.status==='gagal'?'gagal':'belum final',
+      catatan:x?(x.notes||[]):[],
+      streak:x&&x.status==='berhasil'&&x.streak!=null?String(x.streak):'-',
+      total:x&&x.status==='gagal'?String(jumlahGagal(x)):'-'
+    });
+  }
+  return out;
+}
+
+// ---------- Komunikasi dengan Apps Script ----------
+function ambilUrl(){
+  let u=URL_BAWAAN;
+  try{u=localStorage.getItem(KEY_URL)||URL_BAWAAN}catch(e){}
+  return String(u||'').trim();
+}
+function cekUrl(){
+  const u=ambilUrl();
+  if(!u.startsWith('https://'))
+    throw new Error('Alamat Web App belum diisi. Tempel di kolom di layar masuk.');
+  return u;
+}
+async function kirim(p){
+  cekUrl();
+  const body=Object.assign({},p);
+  if(token)body.token=token;
+  const res=await fetch(cekUrl(),{method:'POST',redirect:'follow',body:JSON.stringify(body)});
+  return res.json();
+}
+async function panggil(aksi,extra){
+  let j;
+  try{ j=await kirim(Object.assign({action:aksi},extra||{})); }
+  catch(e){ if(e instanceof TypeError) throw new Error('Tidak bisa terhubung. Cek internet, lalu coba lagi.'); throw e; }
+  if(!j.ok){
+    if(j.error==='token-salah'){ keluarPerangkat('Sesi berakhir. Masukkan kata sandi lagi.'); }
+    throw new Error(j.error||'Terjadi kesalahan di server.');
+  }
+  return j;
+}
+
+// ---------- Kunci & masuk ----------
+let sedangMasuk=false;
+async function masuk(){
+  if(sedangMasuk)return;
+  const sandi=$('sandi').value;
+  const urlBaru=$('urlSkrip').value.trim();
+  if(urlBaru){
+    if(!urlBaru.startsWith('https://')){$('sandiPesan').textContent='Alamat harus diawali https://';return}
+    try{localStorage.setItem(KEY_URL,urlBaru)}catch(e){}
+  }
+  if(!sandi)return;
+  sedangMasuk=true;
+  $('sandiBuka').disabled=true;
+  $('sandiPesan').textContent='Memeriksa...';
+  try{
+    const j=await kirim({action:'masuk',sandi:sandi});
+    if(j.ok&&j.token){
+      token=j.token;
+      try{localStorage.setItem(KEY_TOKEN,token)}catch(e){}
+      $('sandi').value='';
+      $('sandiPesan').textContent='';
+      document.body.classList.remove('terkunci');
+      await sinkron(false);
+    }else if(j.error==='terblokir'){
+      $('sandiPesan').textContent='Terlalu banyak salah. Coba lagi setelah '+new Date(j.sampai).toLocaleString('id-ID')+'.';
+      $('sandi').value='';
+    }else if(j.error==='salah'){
+      $('sandiPesan').textContent='Kata sandi salah. Sisa percobaan: '+j.sisa+'.';
+      $('sandi').value='';$('sandi').focus();
+    }else if(j.error==='sandi-belum-diatur'){
+      $('sandiPesan').textContent='Kata sandi (APP_PASSWORD) di Apps Script belum diatur.';
+    }else{
+      $('sandiPesan').textContent='Ditolak: '+(j.error||'tidak diketahui')+'.';
+    }
+  }catch(e){
+    $('sandiPesan').textContent=(e instanceof TypeError)?'Tidak bisa terhubung. Cek internet, lalu coba lagi.':e.message;
+  }
+  sedangMasuk=false;
+  $('sandiBuka').disabled=false;
+}
+function keluarPerangkat(pesan){
+  token='';
+  try{localStorage.removeItem(KEY_TOKEN)}catch(e){}
+  $('sandi').value='';
+  $('sandiPesan').textContent=pesan||'';
+  document.body.classList.add('terkunci');
+  window.scrollTo(0,0);
+}
+
+// ---------- Sinkron ----------
+async function sinkron(senyap){
+  if(!token)return;
+  if(!senyap)loading(true,'Menyinkronkan dengan Google Sheet...');
+  try{
+    const j=await panggil('getAll');
+    data={today:j.today,days:j.days};
+    try{localStorage.setItem(KEY_CACHE,JSON.stringify(data))}catch(e){}
+    renderSemua();
+    setTxt('setStatus','Tersambung. Terakhir diperbarui '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})+'.');
+  }catch(e){
+    toast(e.message,true);
+    setTxt('setStatus','Gagal sinkron: '+e.message);
+  }finally{
+    if(!senyap)loading(false);
+  }
+}
+function renderSemua(){
+  renderDashboard();
+  if(tabAktif==='statistik')renderStatistik();
+  if(tabAktif==='input')infoTanggal();
+}
+
+// ---------- Dashboard ----------
+function renderDashboard(){
+  const today=data.today||hariIni();
+  const s=hitungStatistik(data.days,today);
+  setTxt('sKini',s.kini);
+  setTxt('sTerbaik',s.terbaik);
+  setTxt('sBerhasil',s.berhasil);
+  setTxt('sGagal',s.gagal);
+  setTxt('sKegagalan',s.kegagalan);
+  setTxt('sPersen',s.persen+'%');
+  if(!kalBulan)kalBulan=today.slice(0,7);
+  if(!grafikTahun)grafikTahun=today.slice(0,4);
+  gambarGrafik();
+  gambarKalender();
+}
+function gambarGrafik(){
+  const W=640,H=240,P=26,bw=(W-P*2)/12;
+  const bulan=[];
+  for(let i=1;i<=12;i++)bulan.push(ringkasBulan(data.days,grafikTahun+'-'+pad(i)));
+  const maks=Math.max(1,...bulan.map(x=>Math.max(x.berhasil,x.gagal)));
+  let g='';
+  bulan.forEach((s,i)=>{
+    const x=P+i*bw, label=NAMA_BULAN[i].slice(0,3);
+    const hb=s.berhasil/maks*(H-P*2), hg=s.gagal/maks*(H-P*2);
+    g+='<rect style="fill:var(--green)" x="'+(x+bw*.14).toFixed(1)+'" y="'+(H-P-hb).toFixed(1)+'" width="'+(bw*.32).toFixed(1)+'" height="'+hb.toFixed(1)+'" rx="3"><title>'+label+': '+s.berhasil+' hari berhasil</title></rect>';
+    g+='<rect style="fill:var(--red)" x="'+(x+bw*.52).toFixed(1)+'" y="'+(H-P-hg).toFixed(1)+'" width="'+(bw*.32).toFixed(1)+'" height="'+hg.toFixed(1)+'" rx="3"><title>'+label+': '+s.gagal+' hari gagal</title></rect>';
+    g+='<text x="'+(x+bw/2).toFixed(1)+'" y="'+(H-6)+'" text-anchor="middle" style="fill:var(--muted)" font-size="11">'+label+'</text>';
+  });
+  $('grafik').innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Grafik tahun '+grafikTahun+'">'+g+'</svg>';
+  setTxt('grafikTahun',grafikTahun);
+}
+function gambarKalender(){
+  const [y,m]=kalBulan.split('-').map(Number);
+  setTxt('kalJudul',NAMA_BULAN[m-1]+' '+y);
+  const offset=(new Date(Date.UTC(y,m-1,1)).getUTCDay()+6)%7;
+  const dim=jumlahHari(kalBulan);
+  const today=data.today||hariIni();
+  const map={};
+  data.days.forEach(d=>{map[d.date]=d});
+  let h=['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map(x=>'<div class="hd">'+x+'</div>').join('');
+  for(let i=0;i<offset;i++)h+='<div></div>';
+  for(let d=1;d<=dim;d++){
+    const k=kalBulan+'-'+pad(d);
+    const x=map[k];
+    const cls=x&&x.status==='berhasil'?'ok':x&&x.status==='gagal'?'gagal':'';
+    const info=x&&x.status==='gagal'?jumlahGagal(x)+' kegagalan':x&&x.status==='berhasil'?'berhasil':'belum final';
+    h+='<div class="c '+cls+(k===today?' hari':'')+'" title="'+esc(fmtPanjang(k)+': '+info)+'">'+d+'</div>';
+  }
+  $('kalender').innerHTML=h;
+}
+function geserBulan(delta){
+  const [y,m]=kalBulan.split('-').map(Number);
+  const d=new Date(Date.UTC(y,m-1+delta,1));
+  kalBulan=d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1);
+  gambarKalender();
+}
+
+// ---------- Input ----------
+function bukaInput(){
+  $('tgl').value=data.today||hariIni();
+  $('jam').value=jamSekarang();
+  $('lupa').checked=false;
+  $('ket').value='';
+  aturLupa();
+  infoTanggal();
+}
+function aturLupa(){
+  const lupa=$('lupa').checked;
+  $('wJam').hidden=lupa;
+  $('wKet').hidden=!lupa;
+}
+function infoTanggal(){
+  const d=data.days.find(x=>x.date===$('tgl').value);
+  const n=d?(d.notes||[]).length:0;
+  setTxt('infoTgl',n?'Tanggal ini sudah punya '+n+' catatan. Catatan baru ditambahkan di bawahnya.':'Belum ada catatan di tanggal ini.');
+}
+async function simpanCatatan(){
+  if(busy)return;
+  const tgl=$('tgl').value;
+  const lupa=$('lupa').checked;
+  const teks=lupa?$('ket').value.trim():$('jam').value;
+  if(!tgl){toast('Tanggal wajib diisi.',true);return}
+  if(!teks){toast(lupa?'Isi keterangannya dulu.':'Isi jamnya dulu.',true);return}
+  const ok=await tanya('Simpan catatan?',fmtPanjang(tgl)+', catatan: "'+teks+'". Hari tersebut akan tercatat GAGAL.');
+  if(!ok)return;
+  busy=true;
+  $('simpan').disabled=true;
+  loading(true,'Menyimpan...');
+  try{
+    await panggil('addNote',{date:tgl,text:teks});
+    toast('Catatan berhasil disimpan.');
+    await sinkron(true);
+    bukaInput();
+  }catch(e){
+    toast('Gagal menyimpan: '+e.message+' Data belum tersimpan, coba lagi.',true);
+  }finally{
+    busy=false;
+    $('simpan').disabled=false;
+    loading(false);
+  }
+}
+
+// ---------- History ----------
+async function muatRiwayat(){
+  $('riwayat').innerHTML='<div class="kosong">Memuat...</div>';
+  const j=await panggil('getHistory');
+  riwayat=j.rows||[];
+  tampilRiwayat();
+}
+function tampilRiwayat(){
+  if(!riwayat.length){$('riwayat').innerHTML='<div class="kosong">Belum ada catatan.</div>';return}
+  $('riwayat').innerHTML=riwayat.map((r,i)=>
+    '<div class="row"><div class="l"><div class="n">'+esc(r.text)+'</div>'+
+    '<small>'+esc(fmtPanjang(r.date))+'</small>'+
+    '<small>Dikirim: '+esc(fmtStempel(r.timestamp))+'</small></div>'+
+    '<button class="del" data-i="'+i+'" title="Hapus" aria-label="Hapus">🗑</button></div>'
+  ).join('');
+}
+async function hapusRiwayat(r){
+  const ok=await tanya('Hapus catatan ini?','Catatan "'+r.text+'" pada '+fmtPanjang(r.date)+' akan dihapus. Total dan status hari dihitung ulang.');
+  if(!ok)return;
+  loading(true,'Menghapus...');
+  try{
+    await panggil('deleteNote',{date:r.date,text:r.text,timestamp:r.timestamp});
+    toast('Catatan dihapus.');
+    await sinkron(true);
+    await muatRiwayat();
+  }catch(e){
+    toast('Gagal menghapus: '+e.message,true);
+  }finally{
+    loading(false);
+  }
+}
+
+// ---------- Statistik & PDF ----------
+function renderStatistik(){
+  const today=data.today||hariIni();
+  if(!statBulan)statBulan=today.slice(0,7);
+  const tahun=Array.from(new Set(data.days.map(d=>d.date.slice(0,4)).concat([today.slice(0,4)]))).sort();
+  $('pilihTahun').innerHTML=tahun.map(t=>'<option value="'+t+'">'+t+'</option>').join('');
+  $('pilihTahun').value=statBulan.slice(0,4);
+  $('pilihBulan').innerHTML=NAMA_BULAN.map((b,i)=>'<option value="'+pad(i+1)+'">'+b+'</option>').join('');
+  $('pilihBulan').value=statBulan.slice(5,7);
+  const s=ringkasBulan(data.days,statBulan);
+  setTxt('bulanKegagalan',s.kegagalan);
+  setTxt('bulanBerhasil',s.berhasil);
+  $('tabelBulan').innerHTML=tabelHtml(statBulan);
+}
+function tabelHtml(ym){
+  const baris=barisBulan(ym).map(b=>
+    '<tr><td>'+esc(b.tgl)+'</td>'+
+    '<td><span class="lencana '+(b.status==='berhasil'?'ok':b.status==='gagal'?'gagal':'belum')+'">'+b.status+'</span></td>'+
+    '<td class="catatan">'+(b.catatan.length?b.catatan.map((n,i)=>'<div>'+(i+1)+'. '+esc(n)+'</div>').join(''):'-')+'</td>'+
+    '<td>'+b.streak+'</td><td>'+b.total+'</td></tr>'
+  ).join('');
+  return '<table class="laporan"><thead><tr><th>tanggal</th><th>berhasil/gagal?</th><th>kapan aja dan berapa</th><th>streak berhenti</th><th>total gagal</th></tr></thead><tbody>'+baris+'</tbody></table>';
+}
+let pdfSiap=null;
+function muatSkrip(src){
+  return new Promise((ok,gagal)=>{
+    const e=document.createElement('script');
+    e.src=src;e.onload=ok;e.onerror=()=>gagal(new Error('gagal memuat '+src));
+    document.head.appendChild(e);
+  });
+}
+function muatPdf(){
+  if(window.jspdf&&window.jspdf.jsPDF&&typeof new window.jspdf.jsPDF().autoTable==='function')return Promise.resolve();
+  if(!pdfSiap)pdfSiap=muatSkrip('pdf/jspdf.umd.min.js').then(()=>muatSkrip('pdf/jspdf.plugin.autotable.min.js')).catch(e=>{pdfSiap=null;throw e});
+  return pdfSiap;
+}
+async function unduhPdf(){
+  loading(true,'Menyiapkan PDF...');
+  try{
+    await muatPdf();
+    const ym=statBulan;
+    const s=ringkasBulan(data.days,ym);
+    const doc=new window.jspdf.jsPDF({unit:'pt',format:'a4'});
+    doc.setProperties({title:ascii('Laporan Berhenti '+namaBulan(ym))});
+    doc.setFont('helvetica','bold');doc.setFontSize(16);
+    doc.text(ascii('Laporan Berhenti - '+namaBulan(ym)),40,46);
+    doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(90);
+    doc.text(ascii('Dicetak: '+fmtPanjang(data.today||hariIni())),40,62);
+    doc.setTextColor(0);
+    const body=barisBulan(ym).map(b=>[
+      ascii(b.tgl),
+      b.status,
+      b.catatan.length?ascii(b.catatan.map((n,i)=>(i+1)+'. '+n).join('\n')):'-',
+      b.streak,
+      b.total
+    ]);
+    doc.autoTable({
+      startY:76,
+      head:[['tanggal','berhasil/gagal?','kapan aja dan berapa','streak berhenti','total gagal']],
+      body:body,
+      styles:{fontSize:9,cellPadding:4,valign:'top',overflow:'linebreak'},
+      headStyles:{fillColor:[15,118,110],textColor:255},
+      columnStyles:{0:{cellWidth:125},1:{cellWidth:80},2:{cellWidth:160},3:{cellWidth:75,halign:'center'},4:{cellWidth:60,halign:'center'}},
+      didParseCell:function(d){
+        if(d.section==='body'&&d.column.index===1){
+          if(d.cell.raw==='gagal')d.cell.styles.textColor=[220,38,38];
+          if(d.cell.raw==='berhasil')d.cell.styles.textColor=[15,118,110];
+        }
+      }
+    });
+    const y=doc.lastAutoTable.finalY+26;
+    doc.setFont('helvetica','bold');doc.setFontSize(11);
+    doc.text('total gagal dalam 1 bulan: '+s.kegagalan,40,y);
+    doc.text('berapa kali berhasil dalam 1 bulan: '+s.berhasil+' hari',40,y+16);
+    doc.save('laporan-berhenti-'+ym+'.pdf');
+  }catch(e){
+    toast('PDF gagal dibuat: '+e.message,true);
+  }finally{
+    loading(false);
+  }
+}
+
+// ---------- Pembantu UI ----------
+function loading(on,teks){
+  setTxt('loadingTeks',teks||'Memuat...');
+  $('loading').classList.toggle('buka',!!on);
+}
+function toast(pesan,salah){
+  const t=$('toast');
+  t.textContent=pesan;
+  t.className=salah?'salah':'';
+  t.hidden=false;
+  clearTimeout(toastT);
+  toastT=setTimeout(()=>{t.hidden=true},3800);
+}
+function tanya(judul,isi){
+  setTxt('dlgJudul',judul);
+  setTxt('dlgIsi',isi);
+  $('dlg').classList.add('buka');
+  return new Promise(res=>{dlgSelesai=res});
+}
+function tutupDlg(jawab){
+  $('dlg').classList.remove('buka');
+  if(dlgSelesai)dlgSelesai(jawab);
+  dlgSelesai=null;
+}
+
+// ---------- Navigasi ----------
+function buka(tab){
+  tabAktif=tab;
+  document.querySelectorAll('.pg').forEach(p=>p.classList.toggle('aktif',p.id==='pg-'+tab));
+  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('aktif',b.dataset.tab===tab));
+  window.scrollTo(0,0);
+  if(tab==='dashboard')renderDashboard();
+  if(tab==='input')bukaInput();
+  if(tab==='history')muatRiwayat().catch(e=>toast(e.message,true));
+  if(tab==='statistik')renderStatistik();
+}
+
+// ---------- Awal ----------
+(function awal(){
+  try{token=localStorage.getItem(KEY_TOKEN)||''}catch(e){}
+  try{const c=JSON.parse(localStorage.getItem(KEY_CACHE)||'null');if(c&&Array.isArray(c.days))data=c}catch(e){}
+  data.today=data.today||hariIni();
+  if(!token)document.body.classList.add('terkunci');
+  if(!ambilUrl())$('wUrl').hidden=false;
+
+  $('sandiBuka').onclick=masuk;
+  $('sandi').addEventListener('keydown',e=>{if(e.key==='Enter')masuk()});
+  document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>buka(b.dataset.tab)));
+  $('simpan').onclick=simpanCatatan;
+  $('tgl').addEventListener('change',infoTanggal);
+  $('lupa').addEventListener('change',aturLupa);
+  $('kalPrev').onclick=()=>geserBulan(-1);
+  $('kalNext').onclick=()=>geserBulan(1);
+  $('grafikPrev').onclick=()=>{grafikTahun=String(Number(grafikTahun)-1);gambarGrafik()};
+  $('grafikNext').onclick=()=>{grafikTahun=String(Number(grafikTahun)+1);gambarGrafik()};
+  $('pilihTahun').onchange=()=>{statBulan=$('pilihTahun').value+'-'+$('pilihBulan').value;renderStatistik()};
+  $('pilihBulan').onchange=()=>{statBulan=$('pilihTahun').value+'-'+$('pilihBulan').value;renderStatistik()};
+  $('unduhPdf').onclick=unduhPdf;
+  $('riwayat').addEventListener('click',e=>{
+    const b=e.target.closest('[data-i]');
+    if(b)hapusRiwayat(riwayat[Number(b.dataset.i)]);
+  });
+  $('tesKoneksi').onclick=async()=>{
+    setTxt('setStatus','Menguji koneksi...');
+    try{const j=await panggil('ping');setTxt('setStatus',j.message);toast('Koneksi berhasil.')}
+    catch(e){setTxt('setStatus','Gagal: '+e.message);toast(e.message,true)}
+  };
+  $('sinkronManual').onclick=()=>sinkron(false);
+  $('keluar').onclick=async()=>{
+    const ok=await tanya('Keluar dari perangkat ini?','Nanti harus memasukkan kata sandi lagi. Data tetap aman di Google Sheet.');
+    if(ok)keluarPerangkat('');
+  };
+  $('dlgOk').onclick=()=>tutupDlg(true);
+  $('dlgBatal').onclick=()=>tutupDlg(false);
+  $('dlg').addEventListener('click',e=>{if(e.target.id==='dlg')tutupDlg(false)});
+
+  renderDashboard();
+  buka('dashboard');
+  if(token)sinkron(true);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token&&!busy)sinkron(true)});
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
+
+// Dipakai untuk pengujian otomatis (tidak mengubah tampilan)
+window.BERHENTI={hitungStatistik,ringkasBulan,barisBulan,jumlahHari,fmtPanjang};
+</script>
+</body>
+</html>
