@@ -176,8 +176,12 @@ catch(e){document.body.classList.add('terkunci')}
     <input type="date" id="tgl">
     <p class="hint" id="infoTgl"></p>
     <div id="wJam">
-      <label for="jam">Jam kegagalan</label>
-      <input type="time" id="jam">
+      <label>Jam kegagalan (format 24 jam)</label>
+      <div style="display:flex;gap:8px;align-items:center">
+        <select id="jamJ" aria-label="Jam" style="flex:1"></select>
+        <span style="font-size:20px;color:var(--muted)">:</span>
+        <select id="jamM" aria-label="Menit" style="flex:1"></select>
+      </div>
     </div>
     <label class="check"><input type="checkbox" id="lupa"> Saya lupa jamnya (isi keterangan saja)</label>
     <div id="wKet" hidden>
@@ -378,7 +382,7 @@ async function kirim(p){
 async function panggil(aksi,extra){
   let j;
   try{ j=await kirim(Object.assign({action:aksi},extra||{})); }
-  catch(e){ if(e instanceof TypeError) throw new Error('Tidak bisa terhubung. Cek internet, lalu coba lagi.'); throw e; }
+  catch(e){ throw new Error('Tidak bisa terhubung. Cek internet, lalu coba lagi.'); }
   if(!j.ok){
     if(j.error==='token-salah'){ keluarPerangkat('Sesi berakhir. Masukkan kata sandi lagi.'); }
     throw new Error(j.error||'Terjadi kesalahan di server.');
@@ -435,19 +439,98 @@ function keluarPerangkat(pesan){
   window.scrollTo(0,0);
 }
 
+// ---------- Antrean (simpan langsung di HP, kirim ke Sheet di latar belakang) ----------
+const KEY_ANTREAN='berhenti_antrean_v1';
+const BATAS_LAMA='2025-12-31';
+let antrean=[];
+function acakOp(){return Date.now().toString(36)+Math.random().toString(36).slice(2,10)}
+let kirimSedang=false;
+
+function muatAntrean(){
+  try{const a=JSON.parse(localStorage.getItem(KEY_ANTREAN)||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}
+}
+function simpanAntrean(){
+  try{localStorage.setItem(KEY_ANTREAN,JSON.stringify(antrean))}catch(e){}
+  if(antrean.length)setTxt('setStatus','Menunggu dikirim ke Google Sheet: '+antrean.length+' perubahan.');
+}
+
+// Mengulang aturan status (sama seperti di Code.gs) pada data di layar
+function hitungHari(){
+  const today=data.today||hariIni();
+  data.days.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+  let carry=0;
+  data.days.forEach(d=>{
+    if(d.date<=BATAS_LAMA){
+      if(d.status==='berhasil')carry=(typeof d.streak==='number'&&d.streak>0)?d.streak:carry+1;
+      else if(d.status==='gagal')carry=0;
+      return;
+    }
+    const n=(d.notes||[]).length;
+    if(n>0){d.status='gagal';d.total=n;d.streak=null;carry=0}
+    else if(d.date<today){carry+=1;d.status='berhasil';d.streak=carry;d.total=null}
+    else{d.status='';d.streak=null;d.total=null}
+  });
+}
+function terapkanLokal(op){
+  const p=op.payload;
+  if(op.action==='addNote'){
+    let d=data.days.find(x=>x.date===p.date);
+    if(!d){d={date:p.date,status:'',notes:[],streak:null,total:null};data.days.push(d)}
+    d.notes=(d.notes||[]).concat([p.text]);
+  }else if(op.action==='deleteNote'){
+    const d=data.days.find(x=>x.date===p.date);
+    if(d){const i=(d.notes||[]).indexOf(p.text);if(i>=0)d.notes.splice(i,1)}
+  }
+  hitungHari();
+}
+function tambahAntrean(op){
+  antrean.push(op);
+  simpanAntrean();
+  terapkanLokal(op);
+  flush();
+}
+
+// Kirim antrean satu per satu. Kalau internet mati, berhenti dan dicoba lagi nanti.
+async function flush(){
+  if(kirimSedang||!token||!antrean.length)return;
+  kirimSedang=true;
+  try{
+    while(antrean.length){
+      const op=antrean[0];
+      try{
+        await panggil(op.action,op.payload);
+      }catch(e){
+        if(e.message==='token-salah'||/Tidak bisa terhubung/.test(e.message))throw e;
+        toast('Tidak tersimpan di Sheet: '+e.message,true);
+      }
+      antrean.shift();
+      simpanAntrean();
+    }
+    setTxt('setStatus','Semua perubahan sudah terkirim ke Google Sheet.');
+    kirimSedang=false;
+    await sinkron(true);
+  }catch(e){
+    if(e.message!=='token-salah')setTxt('setStatus','Belum terkirim ('+antrean.length+'). Akan dicoba lagi saat online.');
+  }finally{
+    kirimSedang=false;
+  }
+}
+
 // ---------- Sinkron ----------
 async function sinkron(senyap){
-  if(!token)return;
+  if(!token||kirimSedang)return;
   if(!senyap)loading(true,'Menyinkronkan dengan Google Sheet...');
   try{
     const j=await panggil('getAll');
     data={today:j.today,days:j.days};
+    antrean.forEach(terapkanLokal);
+    hitungHari();
     try{localStorage.setItem(KEY_CACHE,JSON.stringify(data))}catch(e){}
     renderSemua();
-    setTxt('setStatus','Tersambung. Terakhir diperbarui '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})+'.');
+    if(!antrean.length)setTxt('setStatus','Tersambung. Terakhir diperbarui '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})+'.');
   }catch(e){
-    toast(e.message,true);
-    setTxt('setStatus','Gagal sinkron: '+e.message);
+    if(!senyap)toast(e.message,true);
+    setTxt('setStatus','Belum tersambung: '+e.message);
   }finally{
     if(!senyap)loading(false);
   }
@@ -518,7 +601,9 @@ function geserBulan(delta){
 // ---------- Input ----------
 function bukaInput(){
   $('tgl').value=data.today||hariIni();
-  $('jam').value=jamSekarang();
+  const [hj,mj]=jamSekarang().split(':');
+  $('jamJ').value=hj;
+  $('jamM').value=mj;
   $('lupa').checked=false;
   $('ket').value='';
   aturLupa();
@@ -538,33 +623,33 @@ async function simpanCatatan(){
   if(busy)return;
   const tgl=$('tgl').value;
   const lupa=$('lupa').checked;
-  const teks=lupa?$('ket').value.trim():$('jam').value;
+  const teks=lupa?$('ket').value.trim():($('jamJ').value+':'+$('jamM').value);
   if(!tgl){toast('Tanggal wajib diisi.',true);return}
+  if(tgl<=BATAS_LAMA){toast('Tanggal ini termasuk data lama dan tidak bisa diubah.',true);return}
   if(!teks){toast(lupa?'Isi keterangannya dulu.':'Isi jamnya dulu.',true);return}
-  const ok=await tanya('Simpan catatan?',fmtPanjang(tgl)+', catatan: "'+teks+'". Hari tersebut akan tercatat GAGAL.');
-  if(!ok)return;
   busy=true;
-  $('simpan').disabled=true;
-  loading(true,'Menyimpan...');
-  try{
-    await panggil('addNote',{date:tgl,text:teks});
-    toast('Catatan berhasil disimpan.');
-    await sinkron(true);
-    bukaInput();
-  }catch(e){
-    toast('Gagal menyimpan: '+e.message+' Data belum tersimpan, coba lagi.',true);
-  }finally{
-    busy=false;
-    $('simpan').disabled=false;
-    loading(false);
-  }
+  const ok=await tanya('Simpan catatan?',fmtPanjang(tgl)+', catatan: "'+teks+'". Hari tersebut akan tercatat GAGAL.');
+  busy=false;
+  if(!ok)return;
+  tambahAntrean({action:'addNote',payload:{date:tgl,text:teks,opId:acakOp()}});
+  toast('Tersimpan. Dikirim ke Google Sheet di latar belakang.');
+  bukaInput();
+  renderSemua();
 }
 
 // ---------- History ----------
 async function muatRiwayat(){
-  $('riwayat').innerHTML='<div class="kosong">Memuat...</div>';
-  const j=await panggil('getHistory');
-  riwayat=j.rows||[];
+  let rows=[];
+  try{
+    const j=await panggil('getHistory');
+    rows=j.rows||[];
+  }catch(e){
+    setTxt('setStatus','Riwayat dari Sheet belum bisa dimuat: '+e.message);
+  }
+  const hapusTertunda=antrean.filter(o=>o.action==='deleteNote').map(o=>o.payload);
+  rows=rows.filter(r=>!hapusTertunda.some(h=>h.date===r.date&&h.text===r.text&&(!h.timestamp||h.timestamp===r.timestamp)));
+  const tambahTertunda=antrean.filter(o=>o.action==='addNote').map(o=>({timestamp:'',date:o.payload.date,text:o.payload.text}));
+  riwayat=tambahTertunda.concat(rows);
   tampilRiwayat();
 }
 function tampilRiwayat(){
@@ -572,24 +657,20 @@ function tampilRiwayat(){
   $('riwayat').innerHTML=riwayat.map((r,i)=>
     '<div class="row"><div class="l"><div class="n">'+esc(r.text)+'</div>'+
     '<small>'+esc(fmtPanjang(r.date))+'</small>'+
-    '<small>Dikirim: '+esc(fmtStempel(r.timestamp))+'</small></div>'+
+    '<small>'+(r.timestamp?'Dikirim: '+esc(fmtStempel(r.timestamp)):'Menunggu dikirim')+'</small></div>'+
     '<button class="del" data-i="'+i+'" title="Hapus" aria-label="Hapus">🗑</button></div>'
   ).join('');
 }
 async function hapusRiwayat(r){
+  if(!r)return;
+  if(r.date<=BATAS_LAMA){toast('Data lama tidak bisa dihapus dari aplikasi.',true);return}
   const ok=await tanya('Hapus catatan ini?','Catatan "'+r.text+'" pada '+fmtPanjang(r.date)+' akan dihapus. Total dan status hari dihitung ulang.');
   if(!ok)return;
-  loading(true,'Menghapus...');
-  try{
-    await panggil('deleteNote',{date:r.date,text:r.text,timestamp:r.timestamp});
-    toast('Catatan dihapus.');
-    await sinkron(true);
-    await muatRiwayat();
-  }catch(e){
-    toast('Gagal menghapus: '+e.message,true);
-  }finally{
-    loading(false);
-  }
+  tambahAntrean({action:'deleteNote',payload:{date:r.date,text:r.text,timestamp:r.timestamp||'',opId:acakOp()}});
+  riwayat=riwayat.filter(x=>x!==r);
+  tampilRiwayat();
+  toast('Catatan dihapus. Dikirim ke Google Sheet di latar belakang.');
+  renderSemua();
 }
 
 // ---------- Statistik & PDF ----------
@@ -664,8 +745,11 @@ async function unduhPdf(){
     });
     const y=doc.lastAutoTable.finalY+26;
     doc.setFont('helvetica','bold');doc.setFontSize(11);
-    doc.text('total gagal dalam 1 bulan: '+s.kegagalan,40,y);
-    doc.text('berapa kali berhasil dalam 1 bulan: '+s.berhasil+' hari',40,y+16);
+    doc.text('TOTAL DIBULAN INI',40,y);
+    doc.setFont('helvetica','normal');
+    doc.text('GAGAL ( dalam hari )  : '+s.gagal,40,y+18);
+    doc.text('BERHASIL : '+s.berhasil,40,y+34);
+    doc.text('TOTAL gagal semua : '+s.kegagalan,40,y+50);
     doc.save('laporan-berhenti-'+ym+'.pdf');
   }catch(e){
     toast('PDF gagal dibuat: '+e.message,true);
@@ -716,6 +800,8 @@ function buka(tab){
   try{token=localStorage.getItem(KEY_TOKEN)||''}catch(e){}
   try{const c=JSON.parse(localStorage.getItem(KEY_CACHE)||'null');if(c&&Array.isArray(c.days))data=c}catch(e){}
   data.today=data.today||hariIni();
+  antrean=muatAntrean();
+  antrean.forEach(terapkanLokal);
   if(!token)document.body.classList.add('terkunci');
   if(!ambilUrl())$('wUrl').hidden=false;
 
@@ -723,6 +809,8 @@ function buka(tab){
   $('sandi').addEventListener('keydown',e=>{if(e.key==='Enter')masuk()});
   document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>buka(b.dataset.tab)));
   $('simpan').onclick=simpanCatatan;
+  $('jamJ').innerHTML=Array.from({length:24},(_,i)=>'<option value="'+pad(i)+'">'+pad(i)+'</option>').join('');
+  $('jamM').innerHTML=Array.from({length:60},(_,i)=>'<option value="'+pad(i)+'">'+pad(i)+'</option>').join('');
   $('tgl').addEventListener('change',infoTanggal);
   $('lupa').addEventListener('change',aturLupa);
   $('kalPrev').onclick=()=>geserBulan(-1);
@@ -752,8 +840,9 @@ function buka(tab){
 
   renderDashboard();
   buka('dashboard');
-  if(token)sinkron(true);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token&&!busy)sinkron(true)});
+  if(token){if(antrean.length)flush();else sinkron(true)}
+  window.addEventListener('online',()=>flush());
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token)flush().then(()=>{if(!antrean.length)sinkron(true)})});
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
 
