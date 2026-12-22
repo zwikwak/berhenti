@@ -176,13 +176,11 @@ catch(e){document.body.classList.add('terkunci')}
     <input type="date" id="tgl">
     <p class="hint" id="infoTgl"></p>
     <div id="wJam">
-      <label>Jam kegagalan (format 24 jam)</label>
-      <div style="display:flex;gap:8px;align-items:center">
-        <select id="jamJ" aria-label="Jam" style="flex:1"></select>
-        <span style="font-size:20px;color:var(--muted)">:</span>
-        <select id="jamM" aria-label="Menit" style="flex:1"></select>
-      </div>
+      <label for="jamTeks">Jam kegagalan (24 jam)</label>
+      <input id="jamTeks" inputmode="numeric" maxlength="5" placeholder="__:__" autocomplete="off" style="font-size:22px;letter-spacing:2px;text-align:center">
+      <button type="button" class="btn-kecil" id="jamPakai" hidden></button>
     </div>
+
     <label class="check"><input type="checkbox" id="lupa"> Saya lupa jamnya (isi keterangan saja)</label>
     <div id="wKet" hidden>
       <label for="ket">Keterangan</label>
@@ -441,6 +439,7 @@ function keluarPerangkat(pesan){
 
 // ---------- Antrean (simpan langsung di HP, kirim ke Sheet di latar belakang) ----------
 const KEY_ANTREAN='berhenti_antrean_v1';
+const KEY_JAM='berhenti_jam_terakhir_v1';
 const BATAS_LAMA='2025-12-31';
 let antrean=[];
 function acakOp(){return Date.now().toString(36)+Math.random().toString(36).slice(2,10)}
@@ -601,9 +600,11 @@ function geserBulan(delta){
 // ---------- Input ----------
 function bukaInput(){
   $('tgl').value=data.today||hariIni();
-  const [hj,mj]=jamSekarang().split(':');
-  $('jamJ').value=hj;
-  $('jamM').value=mj;
+  $('jamTeks').value=jamSekarang();
+  const terakhir=localStorage.getItem(KEY_JAM)||'';
+  $('jamPakai').hidden=!terakhir;
+  if(terakhir)$('jamPakai').textContent='Pakai jam sebelumnya: '+terakhir;
+  $('jamPakai').dataset.jam=terakhir;
   $('lupa').checked=false;
   $('ket').value='';
   aturLupa();
@@ -623,7 +624,9 @@ async function simpanCatatan(){
   if(busy)return;
   const tgl=$('tgl').value;
   const lupa=$('lupa').checked;
-  const teks=lupa?$('ket').value.trim():($('jamJ').value+':'+$('jamM').value);
+  const jam=$('jamTeks').value.trim();
+  if(!lupa&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(jam)){toast('Jam harus 4 angka, contoh 0805 (jam 00–23, menit 00–59).',true);return}
+  const teks=lupa?$('ket').value.trim():jam;
   if(!tgl){toast('Tanggal wajib diisi.',true);return}
   if(tgl<=BATAS_LAMA){toast('Tanggal ini termasuk data lama dan tidak bisa diubah.',true);return}
   if(!teks){toast(lupa?'Isi keterangannya dulu.':'Isi jamnya dulu.',true);return}
@@ -632,6 +635,7 @@ async function simpanCatatan(){
   busy=false;
   if(!ok)return;
   tambahAntrean({action:'addNote',payload:{date:tgl,text:teks,opId:acakOp()}});
+  if(!lupa){try{localStorage.setItem(KEY_JAM,teks)}catch(e){}}
   toast('Tersimpan. Dikirim ke Google Sheet di latar belakang.');
   bukaInput();
   renderSemua();
@@ -809,8 +813,12 @@ function buka(tab){
   $('sandi').addEventListener('keydown',e=>{if(e.key==='Enter')masuk()});
   document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>buka(b.dataset.tab)));
   $('simpan').onclick=simpanCatatan;
-  $('jamJ').innerHTML=Array.from({length:24},(_,i)=>'<option value="'+pad(i)+'">'+pad(i)+'</option>').join('');
-  $('jamM').innerHTML=Array.from({length:60},(_,i)=>'<option value="'+pad(i)+'">'+pad(i)+'</option>').join('');
+  // Format jam otomatis: 4 angka menjadi HH:MM
+  $('jamTeks').addEventListener('input',e=>{
+    const d=e.target.value.replace(/\D/g,'').slice(0,4);
+    e.target.value=d.length<=2?d:d.slice(0,2)+':'+d.slice(2);
+  });
+  $('jamPakai').addEventListener('click',()=>{$('jamTeks').value=$('jamPakai').dataset.jam});
   $('tgl').addEventListener('change',infoTanggal);
   $('lupa').addEventListener('change',aturLupa);
   $('kalPrev').onclick=()=>geserBulan(-1);
