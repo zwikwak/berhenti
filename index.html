@@ -99,6 +99,18 @@
   #loading{display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:15;align-items:center;justify-content:center}
   #loading.buka{display:flex}
   #loading div{background:var(--card);color:var(--text);padding:18px 22px;border-radius:14px;font-size:14px}
+  .kal .c{cursor:pointer}
+  .judul-kartu{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+  .judul-kartu h2{margin:0}
+  .btn-edit{width:auto;margin:0;padding:8px 14px;font-size:14px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);cursor:pointer}
+  .btn-edit.aktif{background:var(--green);color:#fff;border-color:var(--green)}
+  .panel-jam{display:flex;gap:8px;margin-top:12px}
+  .panel-jam input{flex:1;width:auto}
+  .panel-jam button{padding:12px 16px;border:0;border-radius:10px;background:var(--green);color:#fff;font-size:14px;cursor:pointer}
+  .tombol-kecil{padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font-size:12px;cursor:pointer;margin-left:4px}
+  .tombol-kecil.bahaya{color:var(--red)}
+  .dlgkotak.lebar{max-height:88vh;overflow:auto}
+  table.laporan td.ubah{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -130,7 +142,12 @@ catch(e){document.body.classList.add('terkunci')}
 <section class="pg aktif" id="pg-dashboard">
   <div class="card">
     <h2>Ringkasan</h2>
-    <div class="sum">
+    <div class="sum" style="grid-template-columns:1fr 1fr">
+      <div style="padding:0;background:none"><label for="ringkasTahun" style="margin-top:0">Tahun</label><select id="ringkasTahun"></select></div>
+      <div style="padding:0;background:none"><label for="ringkasBulan" style="margin-top:0">Bulan</label><select id="ringkasBulan"></select></div>
+    </div>
+    <p class="hint">Streak saat ini selalu dihitung dari hari terakhir, tidak dipotong per tahun.</p>
+    <div class="sum" style="margin-top:10px">
       <div><small>Streak saat ini</small><b id="sKini">0</b></div>
       <div><small>Streak terbaik</small><b id="sTerbaik">0</b></div>
       <div><small>Total hari berhasil</small><b class="hijau" id="sBerhasil">0</b></div>
@@ -202,7 +219,7 @@ catch(e){document.body.classList.add('terkunci')}
 <!-- ============ STATISTIK ============ -->
 <section class="pg" id="pg-statistik">
   <div class="card">
-    <h2>Bulan</h2>
+    <div class="judul-kartu"><h2>Bulan</h2><button class="btn-edit" id="tombolEdit">✏️ Edit</button></div>
     <div class="sum" style="grid-template-columns:1fr 1fr">
       <div style="padding:0;background:none"><label for="pilihTahun" style="margin-top:0">Tahun</label><select id="pilihTahun"></select></div>
       <div style="padding:0;background:none"><label for="pilihBulan" style="margin-top:0">Bulan</label><select id="pilihBulan"></select></div>
@@ -211,8 +228,10 @@ catch(e){document.body.classList.add('terkunci')}
       <div><small>total gagal dalam 1 bulan</small><b class="merah" id="bulanKegagalan">0</b></div>
       <div><small>berapa kali berhasil dalam 1 bulan</small><b class="hijau" id="bulanBerhasil">0</b></div>
     </div>
-    <button class="btn-utama" id="unduhPdf">Unduh PDF bulan ini</button>
+    <button class="btn-utama" id="unduhPdf">Unduh PDF bulan yang dipilih</button>
+    <button class="btn-utama" id="unduhPdfTahun" style="background:#475569">Unduh PDF tahun yang dipilih</button>
     <p class="hint">PDF langsung terunduh ke HP atau komputer Anda.</p>
+    <p class="hint" id="hintEdit" hidden><b>Mode edit aktif.</b> Tekan Ubah di baris tanggal untuk mengganti, menambah, atau menghapus jam.</p>
   </div>
   <div class="card">
     <div class="tabel-wrap" id="tabelBulan"></div>
@@ -248,6 +267,21 @@ catch(e){document.body.classList.add('terkunci')}
   <button data-tab="statistik"><span>📈</span>Statistik</button>
   <button data-tab="pengaturan"><span>⚙️</span>Pengaturan</button>
 </nav>
+
+<!-- Panel jam per hari (dari Kalender dan Statistik) -->
+<div class="dlg" id="panelHari">
+  <div class="dlgkotak lebar">
+    <h2 id="phJudul" style="color:var(--text);font-size:16px;margin:0 0 6px"></h2>
+    <p id="phInfo"></p>
+    <div id="phDaftar"></div>
+    <div id="phTambah" class="panel-jam">
+      <input id="phJam" inputmode="numeric" maxlength="5" placeholder="__:__" autocomplete="off" style="text-align:center;font-size:18px;letter-spacing:2px">
+      <button id="phSimpan" type="button">Tambah</button>
+    </div>
+    <button class="btn-kecil" id="phBatal" hidden>Batal ubah</button>
+    <div class="tools" style="margin-top:14px"><button id="phTutup">Tutup</button></div>
+  </div>
+</div>
 
 <!-- Dialog konfirmasi -->
 <div class="dlg" id="dlg">
@@ -319,20 +353,23 @@ function jumlahGagal(h){return typeof h.total==='number'?h.total:(h.notes||[]).l
 function setTxt(id,v){$(id).textContent=v}
 
 // ---------- Statistik (dihitung dari data Google Sheet) ----------
-function hitungStatistik(days,today){
+function hitungStatistik(days,today,ruang){
+  ruang=ruang||{};
   const final=days.filter(d=>(d.status==='berhasil'||d.status==='gagal')&&d.date<=today);
-  const berhasil=final.filter(d=>d.status==='berhasil').length;
-  const gagal=final.filter(d=>d.status==='gagal').length;
-  const kegagalan=final.reduce((s,d)=>s+(d.status==='gagal'?jumlahGagal(d):0),0);
+  const dalam=final.filter(d=>(!ruang.tahun||d.date.slice(0,4)===ruang.tahun)&&(!ruang.bulan||d.date.slice(5,7)===ruang.bulan));
+  const berhasil=dalam.filter(d=>d.status==='berhasil').length;
+  const gagal=dalam.filter(d=>d.status==='gagal').length;
+  const kegagalan=dalam.reduce((s,d)=>s+(d.status==='gagal'?jumlahGagal(d):0),0);
   let terbaik=0;
-  final.forEach(d=>{if(d.status==='berhasil'&&d.streak>terbaik)terbaik=d.streak});
+  dalam.forEach(d=>{if(d.status==='berhasil'&&d.streak>terbaik)terbaik=d.streak});
   const akhir=final.length?final[final.length-1]:null;
   const kini=akhir&&akhir.status==='berhasil'?(akhir.streak||0):0;
   const persen=berhasil+gagal?Math.round(berhasil/(berhasil+gagal)*1000)/10:0;
   return {kini,terbaik,berhasil,gagal,kegagalan,persen};
 }
-function ringkasBulan(days,ym){
-  const daftar=days.filter(d=>d.date.slice(0,7)===ym);
+// awalan: 'YYYY' untuk setahun atau 'YYYY-MM' untuk sebulan
+function ringkasBulan(days,awalan){
+  const daftar=days.filter(d=>d.date.startsWith(awalan));
   return {
     berhasil:daftar.filter(d=>d.status==='berhasil').length,
     gagal:daftar.filter(d=>d.status==='gagal').length,
@@ -541,10 +578,23 @@ function renderSemua(){
 }
 
 // ---------- Dashboard ----------
+// Pilihan tahun dan bulan di Ringkasan (default: tahun ini, semua bulan)
+let dashTahun=null, dashBulan='';
+function isiPilihRingkas(){
+  const today=data.today||hariIni();
+  const tahun=Array.from(new Set(data.days.map(d=>d.date.slice(0,4)).concat([today.slice(0,4)]))).sort();
+  if(!dashTahun)dashTahun=today.slice(0,4);
+  $('ringkasTahun').innerHTML=tahun.map(t=>'<option value="'+t+'">'+t+'</option>').join('');
+  $('ringkasTahun').value=dashTahun;
+  if(!$('ringkasBulan').options.length)$('ringkasBulan').innerHTML='<option value="">Semua bulan</option>'+NAMA_BULAN.map((b,i)=>'<option value="'+pad(i+1)+'">'+b+'</option>').join('');
+  $('ringkasBulan').value=dashBulan;
+}
 function renderDashboard(){
   const today=data.today||hariIni();
-  const s=hitungStatistik(data.days,today);
-  setTxt('sKini',s.kini);
+  isiPilihRingkas();
+  const semua=hitungStatistik(data.days,today);
+  const s=hitungStatistik(data.days,today,{tahun:dashTahun,bulan:dashBulan});
+  setTxt('sKini',semua.kini);
   setTxt('sTerbaik',s.terbaik);
   setTxt('sBerhasil',s.berhasil);
   setTxt('sGagal',s.gagal);
@@ -586,7 +636,7 @@ function gambarKalender(){
     const x=map[k];
     const cls=x&&x.status==='berhasil'?'ok':x&&x.status==='gagal'?'gagal':'';
     const info=x&&x.status==='gagal'?jumlahGagal(x)+' kegagalan':x&&x.status==='berhasil'?'berhasil':'belum final';
-    h+='<div class="c '+cls+(k===today?' hari':'')+'" title="'+esc(fmtPanjang(k)+': '+info)+'">'+d+'</div>';
+    h+='<div class="c '+cls+(k===today?' hari':'')+'" data-k="'+k+'" title="'+esc(fmtPanjang(k)+': '+info)+'">'+d+'</div>';
   }
   $('kalender').innerHTML=h;
 }
@@ -691,14 +741,18 @@ function renderStatistik(){
   setTxt('bulanBerhasil',s.berhasil);
   $('tabelBulan').innerHTML=tabelHtml(statBulan);
 }
+// Mode edit di Statistik: setiap baris punya tombol Ubah
+let modeEdit=false;
 function tabelHtml(ym){
-  const baris=barisBulan(ym).map(b=>
-    '<tr><td>'+esc(b.tgl)+'</td>'+
+  const baris=barisBulan(ym).map((b,i)=>{
+    const k=ym+'-'+pad(i+1);
+    return '<tr><td>'+esc(b.tgl)+'</td>'+
     '<td><span class="lencana '+(b.status==='berhasil'?'ok':b.status==='gagal'?'gagal':'belum')+'">'+b.status+'</span></td>'+
-    '<td class="catatan">'+(b.catatan.length?b.catatan.map((n,i)=>'<div>'+(i+1)+'. '+esc(n)+'</div>').join(''):'-')+'</td>'+
-    '<td>'+b.streak+'</td><td>'+b.total+'</td></tr>'
-  ).join('');
-  return '<table class="laporan"><thead><tr><th>tanggal</th><th>berhasil/gagal?</th><th>kapan aja dan berapa</th><th>streak berhenti</th><th>total gagal</th></tr></thead><tbody>'+baris+'</tbody></table>';
+    '<td class="catatan">'+(b.catatan.length?b.catatan.map((n,j)=>'<div>'+(j+1)+'. '+esc(n)+'</div>').join(''):'-')+'</td>'+
+    '<td>'+b.streak+'</td><td>'+b.total+'</td>'+
+    (modeEdit?'<td class="ubah"><button class="tombol-kecil" data-buka="'+k+'">Ubah</button></td>':'')+'</tr>';
+  }).join('');
+  return '<table class="laporan"><thead><tr><th>tanggal</th><th>berhasil/gagal?</th><th>kapan aja dan berapa</th><th>streak berhenti</th><th>total gagal</th>'+(modeEdit?'<th></th>':'')+'</tr></thead><tbody>'+baris+'</tbody></table>';
 }
 let pdfSiap=null;
 function muatSkrip(src){
@@ -713,53 +767,183 @@ function muatPdf(){
   if(!pdfSiap)pdfSiap=muatSkrip('pdf/jspdf.umd.min.js').then(()=>muatSkrip('pdf/jspdf.plugin.autotable.min.js')).catch(e=>{pdfSiap=null;throw e});
   return pdfSiap;
 }
+// ---------- PDF ----------
+function bukaPdfDoc(judul){
+  const doc=new window.jspdf.jsPDF({unit:'pt',format:'a4'});
+  doc.setProperties({title:ascii(judul)});
+  return doc;
+}
+function judulPdf(doc,teks){
+  doc.setFont('helvetica','bold');doc.setFontSize(16);doc.setTextColor(0);
+  doc.text(ascii(teks),40,46);
+}
+// Pindah ke halaman baru kalau bagian berikutnya tidak muat
+function pastikanRuang(doc,y,butuh){
+  if(y+butuh>doc.internal.pageSize.getHeight()-40){doc.addPage();return 50}
+  return y;
+}
+function tulisBlok(doc,y,judul,baris){
+  doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(0);
+  doc.text(ascii(judul),40,y);
+  doc.setFont('helvetica','normal');
+  baris.forEach((t,i)=>doc.text(ascii(t),40,y+18+i*16));
+  return y+18+(baris.length-1)*16;
+}
+function tabelBulanPdf(doc,ym,startY){
+  const body=barisBulan(ym).map(b=>[
+    ascii(b.tgl),
+    b.status,
+    b.catatan.length?ascii(b.catatan.map((n,i)=>(i+1)+'. '+n).join('\n')):'-',
+    b.streak,
+    b.total
+  ]);
+  doc.autoTable({
+    startY:startY,
+    head:[['tanggal','berhasil/gagal?','kapan aja dan berapa','streak berhenti','total gagal']],
+    body:body,
+    styles:{fontSize:9,cellPadding:4,valign:'top',overflow:'linebreak'},
+    headStyles:{fillColor:[15,118,110],textColor:255},
+    columnStyles:{0:{cellWidth:125},1:{cellWidth:80},2:{cellWidth:160},3:{cellWidth:75,halign:'center'},4:{cellWidth:60,halign:'center'}},
+    didParseCell:function(d){
+      if(d.section==='body'&&d.column.index===1){
+        if(d.cell.raw==='gagal')d.cell.styles.textColor=[220,38,38];
+        if(d.cell.raw==='berhasil')d.cell.styles.textColor=[15,118,110];
+      }
+    }
+  });
+  return doc.lastAutoTable.finalY;
+}
+function blokBulanPdf(doc,y,ym){
+  const s=ringkasBulan(data.days,ym);
+  y=pastikanRuang(doc,y+26,80);
+  return tulisBlok(doc,y,'TOTAL DIBULAN INI',[
+    'GAGAL ( dalam hari ) : '+s.gagal,
+    'BERHASIL : '+s.berhasil,
+    'TOTAL gagal semua : '+s.kegagalan
+  ]);
+}
 async function unduhPdf(){
   loading(true,'Menyiapkan PDF...');
   try{
     await muatPdf();
     const ym=statBulan;
-    const s=ringkasBulan(data.days,ym);
-    const doc=new window.jspdf.jsPDF({unit:'pt',format:'a4'});
-    doc.setProperties({title:ascii('Laporan Berhenti '+namaBulan(ym))});
-    doc.setFont('helvetica','bold');doc.setFontSize(16);
-    doc.text(ascii('Laporan Berhenti - '+namaBulan(ym)),40,46);
-    doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(90);
-    doc.text(ascii('Dicetak: '+fmtPanjang(data.today||hariIni())),40,62);
-    doc.setTextColor(0);
-    const body=barisBulan(ym).map(b=>[
-      ascii(b.tgl),
-      b.status,
-      b.catatan.length?ascii(b.catatan.map((n,i)=>(i+1)+'. '+n).join('\n')):'-',
-      b.streak,
-      b.total
-    ]);
-    doc.autoTable({
-      startY:76,
-      head:[['tanggal','berhasil/gagal?','kapan aja dan berapa','streak berhenti','total gagal']],
-      body:body,
-      styles:{fontSize:9,cellPadding:4,valign:'top',overflow:'linebreak'},
-      headStyles:{fillColor:[15,118,110],textColor:255},
-      columnStyles:{0:{cellWidth:125},1:{cellWidth:80},2:{cellWidth:160},3:{cellWidth:75,halign:'center'},4:{cellWidth:60,halign:'center'}},
-      didParseCell:function(d){
-        if(d.section==='body'&&d.column.index===1){
-          if(d.cell.raw==='gagal')d.cell.styles.textColor=[220,38,38];
-          if(d.cell.raw==='berhasil')d.cell.styles.textColor=[15,118,110];
-        }
-      }
-    });
-    const y=doc.lastAutoTable.finalY+26;
-    doc.setFont('helvetica','bold');doc.setFontSize(11);
-    doc.text('TOTAL DIBULAN INI',40,y);
-    doc.setFont('helvetica','normal');
-    doc.text('GAGAL ( dalam hari )  : '+s.gagal,40,y+18);
-    doc.text('BERHASIL : '+s.berhasil,40,y+34);
-    doc.text('TOTAL gagal semua : '+s.kegagalan,40,y+50);
+    const doc=bukaPdfDoc('Laporan Berhenti '+namaBulan(ym));
+    judulPdf(doc,'Laporan Berhenti - '+namaBulan(ym));
+    const y=tabelBulanPdf(doc,ym,70);
+    blokBulanPdf(doc,y,ym);
     doc.save('laporan-berhenti-'+ym+'.pdf');
   }catch(e){
     toast('PDF gagal dibuat: '+e.message,true);
   }finally{
     loading(false);
   }
+}
+async function unduhPdfTahun(){
+  loading(true,'Menyiapkan PDF tahun...');
+  try{
+    await muatPdf();
+    const tahun=$('pilihTahun').value||(statBulan||hariIni()).slice(0,4);
+    const doc=bukaPdfDoc('Laporan Berhenti '+tahun);
+    judulPdf(doc,'Laporan Berhenti - Tahun '+tahun);
+    let y=70;
+    for(let m=1;m<=12;m++){
+      const ym=tahun+'-'+pad(m);
+      y=pastikanRuang(doc,y+(m===1?0:30),120);
+      doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(15,118,110);
+      doc.text(NAMA_BULAN[m-1]+' '+tahun,40,y);
+      doc.setTextColor(0);
+      y=tabelBulanPdf(doc,ym,y+8);
+      y=blokBulanPdf(doc,y,ym);
+    }
+    const s=ringkasBulan(data.days,tahun);
+    const n=Number(tahun);
+    const hari=(n%4===0&&n%100!==0)||n%400===0?366:365;
+    y=pastikanRuang(doc,y+36,110);
+    tulisBlok(doc,y,'TOTAL DITAHUN INI',[
+      'Jumlah hari : '+hari,
+      'GAGAL ( dalam hari ) : '+s.gagal,
+      'BERHASIL : '+s.berhasil,
+      'TOTAL gagal semua : '+s.kegagalan
+    ]);
+    doc.save('laporan-berhenti-'+tahun+'.pdf');
+  }catch(e){
+    toast('PDF gagal dibuat: '+e.message,true);
+  }finally{
+    loading(false);
+  }
+}
+
+// ---------- Panel jam per hari (dari Kalender dan Statistik) ----------
+let phTanggal=null, phUbah=-1;
+function catatanHari(k){const d=data.days.find(x=>x.date===k);return d?(d.notes||[]):[]}
+function formatJam(el){const d=el.value.replace(/\D/g,'').slice(0,4);el.value=d.length<=2?d:d.slice(0,2)+':'+d.slice(2)}
+function bukaPanel(k){
+  phTanggal=k;phUbah=-1;
+  gambarPanel();
+  $('panelHari').classList.add('buka');
+}
+function tutupPanel(){
+  $('panelHari').classList.remove('buka');
+  phTanggal=null;phUbah=-1;
+  renderSemua();
+}
+function gambarPanel(){
+  const k=phTanggal;
+  if(!k)return;
+  const lama=k<=BATAS_LAMA;
+  const notes=catatanHari(k);
+  const d=data.days.find(x=>x.date===k);
+  const status=d&&d.status==='gagal'?'GAGAL':d&&d.status==='berhasil'?'BERHASIL':'Belum final';
+  setTxt('phJudul',fmtPanjang(k));
+  setTxt('phInfo',(lama?'Data lama (sampai 31 Desember 2025), hanya bisa dilihat. ':'')+'Status: '+status+(notes.length?' · '+notes.length+' catatan':''));
+  $('phDaftar').innerHTML=notes.length?notes.map((n,i)=>
+    '<div class="row"><div class="l"><div class="n">'+(i+1)+'. '+esc(n)+'</div></div>'+
+    (lama?'':'<div><button class="tombol-kecil" data-ubah="'+i+'">Ubah</button><button class="tombol-kecil bahaya" data-hapus="'+i+'">Hapus</button></div>')+'</div>'
+  ).join(''):'<div class="kosong">Belum ada catatan di tanggal ini.</div>';
+  const teksUbah=phUbah>=0?notes[phUbah]:undefined;
+  const bebas=teksUbah!==undefined&&!/^\d{1,2}:\d{2}$/.test(teksUbah);
+  $('phTambah').hidden=lama;
+  $('phJam').dataset.bebas=bebas?'1':'';
+  $('phJam').maxLength=bebas?100:5;
+  $('phJam').placeholder=bebas?'Keterangan':'__:__';
+  $('phJam').value=teksUbah!==undefined?teksUbah:'';
+  $('phSimpan').textContent=phUbah>=0?'Simpan perubahan':'Tambah';
+  $('phBatal').hidden=phUbah<0;
+}
+async function hapusDiPanel(i){
+  const k=phTanggal;
+  const teks=catatanHari(k)[i];
+  if(teks===undefined||k<=BATAS_LAMA)return;
+  const ok=await tanya('Hapus catatan ini?','Catatan "'+teks+'" pada '+fmtPanjang(k)+' akan dihapus. Nomor dan status hari dihitung ulang.');
+  if(!ok)return;
+  tambahAntrean({action:'deleteNote',payload:{date:k,text:teks,timestamp:'',opId:acakOp()}});
+  phUbah=-1;
+  gambarPanel();
+  toast('Catatan dihapus. Dikirim ke Google Sheet di latar belakang.');
+  renderSemua();
+}
+async function simpanDiPanel(){
+  const k=phTanggal;
+  if(!k||k<=BATAS_LAMA)return;
+  const bebas=!!$('phJam').dataset.bebas;
+  const teks=$('phJam').value.trim();
+  if(!bebas&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(teks)){toast('Jam harus 4 angka, contoh 0805 (jam 00–23, menit 00–59).',true);return}
+  if(!teks){toast('Isi jamnya dulu.',true);return}
+  if(phUbah>=0){
+    const lama=catatanHari(k)[phUbah];
+    const ok=await tanya('Ubah catatan ini?','"'+lama+'" pada '+fmtPanjang(k)+' diganti menjadi "'+teks+'".');
+    if(!ok)return;
+    tambahAntrean({action:'deleteNote',payload:{date:k,text:lama,timestamp:'',opId:acakOp()}});
+    tambahAntrean({action:'addNote',payload:{date:k,text:teks,opId:acakOp()}});
+    phUbah=-1;
+  }else{
+    const ok=await tanya('Simpan catatan?',fmtPanjang(k)+', catatan: "'+teks+'". Hari tersebut akan tercatat GAGAL.');
+    if(!ok)return;
+    tambahAntrean({action:'addNote',payload:{date:k,text:teks,opId:acakOp()}});
+  }
+  gambarPanel();
+  toast('Tersimpan. Dikirim ke Google Sheet di latar belakang.');
+  renderSemua();
 }
 
 // ---------- Pembantu UI ----------
@@ -828,6 +1012,29 @@ function buka(tab){
   $('pilihTahun').onchange=()=>{statBulan=$('pilihTahun').value+'-'+$('pilihBulan').value;renderStatistik()};
   $('pilihBulan').onchange=()=>{statBulan=$('pilihTahun').value+'-'+$('pilihBulan').value;renderStatistik()};
   $('unduhPdf').onclick=unduhPdf;
+  $('unduhPdfTahun').onclick=unduhPdfTahun;
+  $('ringkasTahun').onchange=()=>{dashTahun=$('ringkasTahun').value;renderDashboard()};
+  $('ringkasBulan').onchange=()=>{dashBulan=$('ringkasBulan').value;renderDashboard()};
+  $('kalender').addEventListener('click',e=>{const c=e.target.closest('[data-k]');if(c)bukaPanel(c.dataset.k)});
+  $('tombolEdit').onclick=()=>{
+    modeEdit=!modeEdit;
+    $('tombolEdit').textContent=modeEdit?'Selesai':'✏️ Edit';
+    $('tombolEdit').classList.toggle('aktif',modeEdit);
+    $('hintEdit').hidden=!modeEdit;
+    renderStatistik();
+  };
+  $('tabelBulan').addEventListener('click',e=>{const b=e.target.closest('[data-buka]');if(b)bukaPanel(b.dataset.buka)});
+  $('panelHari').addEventListener('click',e=>{if(e.target.id==='panelHari')tutupPanel()});
+  $('phTutup').onclick=tutupPanel;
+  $('phSimpan').onclick=simpanDiPanel;
+  $('phBatal').onclick=()=>{phUbah=-1;gambarPanel()};
+  $('phDaftar').addEventListener('click',e=>{
+    const h=e.target.closest('[data-hapus]');
+    if(h){hapusDiPanel(Number(h.dataset.hapus));return}
+    const u=e.target.closest('[data-ubah]');
+    if(u){phUbah=Number(u.dataset.ubah);gambarPanel();$('phJam').focus()}
+  });
+  $('phJam').addEventListener('input',e=>{if(!e.target.dataset.bebas)formatJam(e.target)});
   $('riwayat').addEventListener('click',e=>{
     const b=e.target.closest('[data-i]');
     if(b)hapusRiwayat(riwayat[Number(b.dataset.i)]);
