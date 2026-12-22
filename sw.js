@@ -1,6 +1,6 @@
 // Service worker sederhana: supaya aplikasi bisa dibuka tanpa internet.
 // Naikkan angka versi di NAMA_CACHE setiap kali mengubah file aplikasi.
-const NAMA_CACHE = 'berhenti-v3';
+const NAMA_CACHE = 'berhenti-v5';
 const FILE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './pdf/jspdf.umd.min.js', './pdf/jspdf.plugin.autotable.min.js'];
 
 self.addEventListener('install', e => {

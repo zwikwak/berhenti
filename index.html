@@ -477,6 +477,7 @@ function keluarPerangkat(pesan){
 // ---------- Antrean (simpan langsung di HP, kirim ke Sheet di latar belakang) ----------
 const KEY_ANTREAN='berhenti_antrean_v1';
 const KEY_JAM='berhenti_jam_terakhir_v1';
+const KEY_TGL_AKHIR='berhenti_tgl_terakhir_v1';
 const BATAS_LAMA='2025-12-31';
 let antrean=[];
 function acakOp(){return Date.now().toString(36)+Math.random().toString(36).slice(2,10)}
@@ -491,9 +492,20 @@ function simpanAntrean(){
 }
 
 // Mengulang aturan status (sama seperti di Code.gs) pada data di layar
+// Catatan dalam satu hari diurutkan dari jam paling awal
+function kunciJam(t){const m=/^(\d{1,2}):(\d{2})$/.exec(String(t).trim());return m?Number(m[1])*60+Number(m[2]):null}
+function urutkanCatatan(notes){
+  return notes.map((t,i)=>({t,i,k:kunciJam(t)})).sort((a,b)=>{
+    if(a.k!==null&&b.k!==null)return (a.k-b.k)||(a.i-b.i);
+    if(a.k!==null)return -1;
+    if(b.k!==null)return 1;
+    return a.i-b.i;
+  }).map(x=>x.t);
+}
 function hitungHari(){
   const today=data.today||hariIni();
   data.days.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+  data.days.forEach(d=>{if(d.notes)d.notes=urutkanCatatan(d.notes)});
   let carry=0;
   data.days.forEach(d=>{
     if(d.date<=BATAS_LAMA){
@@ -651,10 +663,11 @@ function geserBulan(delta){
 function bukaInput(){
   $('tgl').value=data.today||hariIni();
   $('jamTeks').value=jamSekarang();
-  const terakhir=localStorage.getItem(KEY_JAM)||'';
+  // Chip ini sekarang untuk tanggal: tanggal terakhir yang dipakai mencatat
+  const terakhir=localStorage.getItem(KEY_TGL_AKHIR)||'';
   $('jamPakai').hidden=!terakhir;
-  if(terakhir)$('jamPakai').textContent='Pakai jam sebelumnya: '+terakhir;
-  $('jamPakai').dataset.jam=terakhir;
+  if(terakhir)$('jamPakai').textContent='Pakai tanggal sebelumnya: '+fmtPanjang(terakhir);
+  $('jamPakai').dataset.tgl=terakhir;
   $('lupa').checked=false;
   $('ket').value='';
   aturLupa();
@@ -668,7 +681,7 @@ function aturLupa(){
 function infoTanggal(){
   const d=data.days.find(x=>x.date===$('tgl').value);
   const n=d?(d.notes||[]).length:0;
-  setTxt('infoTgl',n?'Tanggal ini sudah punya '+n+' catatan. Catatan baru ditambahkan di bawahnya.':'Belum ada catatan di tanggal ini.');
+  setTxt('infoTgl',n?'Tanggal ini sudah punya '+n+' catatan. Catatan baru akan otomatis diurutkan sesuai jam.':'Belum ada catatan di tanggal ini.');
 }
 async function simpanCatatan(){
   if(busy)return;
@@ -685,7 +698,7 @@ async function simpanCatatan(){
   busy=false;
   if(!ok)return;
   tambahAntrean({action:'addNote',payload:{date:tgl,text:teks,opId:acakOp()}});
-  if(!lupa){try{localStorage.setItem(KEY_JAM,teks)}catch(e){}}
+  try{localStorage.setItem(KEY_TGL_AKHIR,tgl)}catch(e){}
   toast('Tersimpan. Dikirim ke Google Sheet di latar belakang.');
   bukaInput();
   renderSemua();
@@ -1013,7 +1026,7 @@ function buka(tab){
     const d=e.target.value.replace(/\D/g,'').slice(0,4);
     e.target.value=d.length<=2?d:d.slice(0,2)+':'+d.slice(2);
   });
-  $('jamPakai').addEventListener('click',()=>{$('jamTeks').value=$('jamPakai').dataset.jam});
+  $('jamPakai').addEventListener('click',()=>{if($('jamPakai').dataset.tgl){$('tgl').value=$('jamPakai').dataset.tgl;infoTanggal()}});
   $('tgl').addEventListener('change',infoTanggal);
   $('lupa').addEventListener('change',aturLupa);
   $('kalPrev').onclick=()=>geserBulan(-1);
