@@ -826,7 +826,7 @@ function gambarBulanPdf(doc,ym,judul,pad){
   doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(0);
   doc.text(ascii(judul),PDF_MARGIN,PDF_MARGIN+12);
   const y=tabelBulanPdf(doc,ym,PDF_MARGIN+22,pad);
-  blokBulanPdf(doc,y,ym);
+  return blokBulanPdf(doc,y,ym);
 }
 // Cari jarak baris terbesar yang masih membuat satu bulan muat satu halaman
 function padMuat(ym,judul){
@@ -858,16 +858,18 @@ async function unduhPdfTahun(){
     await muatPdf();
     const tahun=$('pilihTahun').value||(statBulan||hariIni()).slice(0,4);
     const doc=bukaPdfDoc('Laporan Berhenti '+tahun);
+    let lastY=0;
     for(let m=1;m<=12;m++){
       const ym=tahun+'-'+pad(m);
       if(m>1)doc.addPage();
-      gambarBulanPdf(doc,ym,NAMA_BULAN[m-1]+' '+tahun,padMuat(ym,NAMA_BULAN[m-1]+' '+tahun));
+      lastY=gambarBulanPdf(doc,ym,NAMA_BULAN[m-1]+' '+tahun,padMuat(ym,NAMA_BULAN[m-1]+' '+tahun));
     }
     // Ringkasan tahunan di halaman terakhir (Desember), atau pindah halaman kalau tidak muat
     const s=ringkasBulan(data.days,tahun);
     const n=Number(tahun);
     const hari=(n%4===0&&n%100!==0)||n%400===0?366:365;
-    let y=pastikanRuang(doc,PDF_MARGIN+330,130);
+    // Ditaruh tepat di bawah tabel Desember; pindah halaman hanya kalau tidak muat
+    let y=pastikanRuang(doc,lastY+14,110);
     tulisBlok(doc,y,'TOTAL DITAHUN INI',[
       'Jumlah hari : '+hari,
       'GAGAL ( dalam hari ) : '+s.gagal,
