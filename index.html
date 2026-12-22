@@ -793,7 +793,7 @@ function tabelBulanPdf(doc,ym,startY){
   const body=barisBulan(ym).map(b=>[
     ascii(b.tgl),
     b.status,
-    b.catatan.length?ascii(b.catatan.map((n,i)=>(i+1)+'. '+n).join('\n')):'-',
+    b.catatan.length?ascii(b.catatan.map((n,i)=>(i+1)+'. '+n).join('   ')):'-',
     b.streak,
     b.total
   ]);
@@ -801,7 +801,8 @@ function tabelBulanPdf(doc,ym,startY){
     startY:startY,
     head:[['tanggal','berhasil/gagal?','kapan aja dan berapa','streak berhenti','total gagal']],
     body:body,
-    styles:{fontSize:9,cellPadding:4,valign:'top',overflow:'linebreak'},
+    margin:{top:40,bottom:40,left:40,right:40},
+    styles:{fontSize:9,cellPadding:{top:2,bottom:2,left:4,right:4},valign:'top',overflow:'linebreak'},
     headStyles:{fillColor:[15,118,110],textColor:255},
     columnStyles:{0:{cellWidth:125},1:{cellWidth:80},2:{cellWidth:160},3:{cellWidth:75,halign:'center'},4:{cellWidth:60,halign:'center'}},
     didParseCell:function(d){
@@ -848,7 +849,7 @@ async function unduhPdfTahun(){
     let y=70;
     for(let m=1;m<=12;m++){
       const ym=tahun+'-'+pad(m);
-      y=pastikanRuang(doc,y+(m===1?0:30),120);
+      if(m>1){doc.addPage();y=50}
       doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(15,118,110);
       doc.text(NAMA_BULAN[m-1]+' '+tahun,40,y);
       doc.setTextColor(0);
