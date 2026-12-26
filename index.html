@@ -190,8 +190,11 @@ catch(e){document.body.classList.add('terkunci')}
     <h2>Catat kegagalan</h2>
     <p class="hint">Isi hanya saat Anda gagal. Hari yang tidak ada catatan otomatis berhasil setelah hari itu selesai.</p>
     <label for="tgl">Tanggal</label>
-    <input type="date" id="tgl">
-    <p class="hint" id="tglHari"></p>
+    <div style="position:relative">
+      <div id="tglTampil" style="width:100%;padding:12px;font-size:18px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);display:flex;justify-content:space-between;align-items:center"><span id="tglTeks"></span><span aria-hidden="true">📅</span></div>
+      <input type="date" id="tgl" aria-label="Tanggal" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer">
+    </div>
+    <p class="hint" id="tglHari" hidden></p>
     <p class="hint" id="infoTgl"></p>
     <div id="wJam">
       <label for="jamTeks">Jam kegagalan (24 jam)</label>
@@ -528,7 +531,7 @@ function urutkanCatatan(notes){
   }).map(x=>x.t);
 }
 function hitungHari(){
-  const today=data.today||hariIni();
+  const today=hariIni();
   data.days.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
   data.days.forEach(d=>{if(d.notes)d.notes=urutkanCatatan(d.notes)});
   let carry=0;
@@ -618,7 +621,7 @@ function renderSemua(){
 // Pilihan tahun dan bulan di Ringkasan (default: tahun ini, semua bulan)
 let dashTahun=null, dashBulan='';
 function isiPilihRingkas(){
-  const today=data.today||hariIni();
+  const today=hariIni();
   const tahun=Array.from(new Set(data.days.map(d=>d.date.slice(0,4)).concat([today.slice(0,4)]))).sort();
   if(!dashTahun)dashTahun=today.slice(0,4);
   $('ringkasTahun').innerHTML=tahun.map(t=>'<option value="'+t+'">'+t+'</option>').join('');
@@ -627,7 +630,7 @@ function isiPilihRingkas(){
   $('ringkasBulan').value=dashBulan;
 }
 function renderDashboard(){
-  const today=data.today||hariIni();
+  const today=hariIni();
   isiPilihRingkas();
   const semua=hitungStatistik(data.days,today);
   const s=hitungStatistik(data.days,today,{tahun:dashTahun,bulan:dashBulan});
@@ -639,7 +642,13 @@ function renderDashboard(){
   // Jumlah hari dalam pilihan: satu bulan, atau seluruh tahun
   const thn=Number(dashTahun), bln=Number(dashBulan)||0;
   const jumlahHari=bln?new Date(Date.UTC(thn,bln,0)).getUTCDate():((thn%4===0&&thn%100!==0)||thn%400===0?366:365);
-  setTxt('sHari',jumlahHari);
+  const skrg=today.split('-').map(Number);
+  let lewat;   // hari yang sudah berjalan (termasuk hari ini) pada pilihan itu
+  if(thn<skrg[0])lewat=jumlahHari;
+  else if(thn>skrg[0])lewat=0;
+  else if(bln){lewat=bln<skrg[1]?jumlahHari:(bln>skrg[1]?0:skrg[2])}
+  else lewat=Math.round((Date.UTC(skrg[0],skrg[1]-1,skrg[2])-Date.UTC(skrg[0],0,1))/86400000)+1;
+  setTxt('sHari',lewat<jumlahHari?lewat+'/'+jumlahHari:jumlahHari);
   if(!kalBulan)kalBulan=today.slice(0,7);
   if(!grafikTahun)grafikTahun=today.slice(0,4);
   gambarGrafik();
@@ -666,7 +675,7 @@ function gambarKalender(){
   setTxt('kalJudul',NAMA_BULAN[m-1]+' '+y);
   const offset=(new Date(Date.UTC(y,m-1,1)).getUTCDay()+6)%7;
   const dim=jumlahHari(kalBulan);
-  const today=data.today||hariIni();
+  const today=hariIni();
   const map={};
   data.days.forEach(d=>{map[d.date]=d});
   let h=['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map(x=>'<div class="hd">'+x+'</div>').join('');
@@ -688,8 +697,10 @@ function geserBulan(delta){
 }
 
 // ---------- Input ----------
+let tglManual=false,jamManual=false;
 function bukaInput(){
-  $('tgl').value=data.today||hariIni();
+  tglManual=false;jamManual=false;
+  $('tgl').value=hariIni();
   $('jamTeks').value=jamSekarang();
   // Chip ini sekarang untuk tanggal: tanggal terakhir yang dipakai mencatat
   const terakhir=localStorage.getItem(KEY_TGL_AKHIR)||'';
@@ -707,7 +718,7 @@ function aturLupa(){
   $('wKet').hidden=!lupa;
 }
 function infoTanggal(){
-  setTxt('tglHari',$('tgl').value?fmtPanjang($('tgl').value):'');
+  setTxt('tglTeks',$('tgl').value?fmtPanjang($('tgl').value):'Pilih tanggal');
   const d=data.days.find(x=>x.date===$('tgl').value);
   const n=d?(d.notes||[]).length:0;
   setTxt('infoTgl',n?'Tanggal ini sudah punya '+n+' catatan. Catatan baru akan otomatis diurutkan sesuai jam.':'Belum ada catatan di tanggal ini.');
@@ -728,7 +739,7 @@ async function simpanCatatan(){
   if(!ok)return;
   tambahAntrean({action:'addNote',payload:{date:tgl,text:teks,opId:acakOp()}});
   try{localStorage.setItem(KEY_TGL_AKHIR,tgl)}catch(e){}
-  toast('Tersimpan. Dikirim ke Google Sheet di latar belakang.');
+  toast('Tersimpan.');
   bukaInput();
   renderSemua();
 }
@@ -765,13 +776,13 @@ async function hapusRiwayat(r){
   tambahAntrean({action:'deleteNote',payload:{date:r.date,text:r.text,timestamp:r.timestamp||'',opId:acakOp()}});
   riwayat=riwayat.filter(x=>x!==r);
   tampilRiwayat();
-  toast('Catatan dihapus. Dikirim ke Google Sheet di latar belakang.');
+  toast('Catatan dihapus.');
   renderSemua();
 }
 
 // ---------- Statistik & PDF ----------
 function renderStatistik(){
-  const today=data.today||hariIni();
+  const today=hariIni();
   if(!statBulan)statBulan=today.slice(0,7);
   const tahun=Array.from(new Set(data.days.map(d=>d.date.slice(0,4)).concat([today.slice(0,4)]))).sort();
   $('pilihTahun').innerHTML=tahun.map(t=>'<option value="'+t+'">'+t+'</option>').join('');
@@ -972,7 +983,7 @@ async function hapusDiPanel(i){
   tambahAntrean({action:'deleteNote',payload:{date:k,text:teks,timestamp:'',opId:acakOp()}});
   phUbah=-1;
   gambarPanel();
-  toast('Catatan dihapus. Dikirim ke Google Sheet di latar belakang.');
+  toast('Catatan dihapus.');
   renderSemua();
 }
 async function simpanDiPanel(){
@@ -995,7 +1006,7 @@ async function simpanDiPanel(){
     tambahAntrean({action:'addNote',payload:{date:k,text:teks,opId:acakOp()}});
   }
   gambarPanel();
-  toast('Tersimpan. Dikirim ke Google Sheet di latar belakang.');
+  toast('Tersimpan.');
   renderSemua();
 }
 
@@ -1040,7 +1051,7 @@ function buka(tab){
 (function awal(){
   try{token=localStorage.getItem(KEY_TOKEN)||''}catch(e){}
   try{const c=JSON.parse(localStorage.getItem(KEY_CACHE)||'null');if(c&&Array.isArray(c.days))data=c}catch(e){}
-  data.today=data.today||hariIni();
+  data.today=hariIni();
   antrean=muatAntrean();
   antrean.forEach(terapkanLokal);
   if(!token)document.body.classList.add('terkunci');
@@ -1055,9 +1066,10 @@ function buka(tab){
     const d=e.target.value.replace(/\D/g,'').slice(0,4);
     e.target.value=d.length<=2?d:d.slice(0,2)+':'+d.slice(2);
   });
-  $('jamTeks').addEventListener('focus',()=>{$('jamTeks').value=''});
-  $('jamPakai').addEventListener('click',()=>{if($('jamPakai').dataset.tgl){$('tgl').value=$('jamPakai').dataset.tgl;infoTanggal()}});
-  $('tgl').addEventListener('change',infoTanggal);
+  $('jamTeks').addEventListener('focus',()=>{jamManual=true;$('jamTeks').value=''});
+  $('jamPakai').addEventListener('click',()=>{if($('jamPakai').dataset.tgl){tglManual=true;$('tgl').value=$('jamPakai').dataset.tgl;infoTanggal()}});
+  $('tgl').addEventListener('change',()=>{tglManual=true;infoTanggal()});
+  $('tgl').addEventListener('click',()=>{try{$('tgl').showPicker()}catch(e){}});
   $('lupa').addEventListener('change',aturLupa);
   $('kalPrev').onclick=()=>geserBulan(-1);
   $('kalNext').onclick=()=>geserBulan(1);
@@ -1112,6 +1124,16 @@ function buka(tab){
   if(token){if(antrean.length)flush();else sinkron(true)}
   window.addEventListener('online',()=>flush());
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token)flush().then(()=>{if(!antrean.length)sinkron(true)})});
+  // Jam dan tanggal selalu ikut jam perangkat, berubah sendiri tanpa reload
+  let hariTerakhir=hariIni();
+  function detak(){
+    const h=hariIni();
+    if(!tglManual&&$('tgl').value!==h){$('tgl').value=h;infoTanggal()}
+    if(!jamManual&&!$('lupa').checked){const j=jamSekarang();if($('jamTeks').value!==j)$('jamTeks').value=j}
+    if(h!==hariTerakhir){hariTerakhir=h;data.today=h;hitungHari();renderSemua()}
+  }
+  setInterval(detak,1000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)detak()});
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
 
